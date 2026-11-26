@@ -96,6 +96,34 @@ class TestDilationEquivalence:
             atol=1e-10, rtol=1e-10,
         )
 
+    def test_ierosion_old_vs_new_asymmetric_tip(self):
+        """Erosion must use the point-reflected tip; a symmetric tip cannot detect this."""
+        torch.manual_seed(0)
+        image = torch.rand(40, 40, dtype=torch.float64) * 5.0
+        tip = -torch.rand(7, 7, dtype=torch.float64) * 3.0
+        tip[3, 3] = 0.0
+        margin = 7
+        torch.testing.assert_close(
+            ierosion(image, tip)[margin:-margin, margin:-margin],
+            ierosion_old(image, tip)[margin:-margin, margin:-margin],
+            atol=1e-10, rtol=1e-10,
+        )
+
+    @pytest.mark.parametrize("ksize", [6, 7])
+    def test_opening_properties_asymmetric_tip(self, ksize):
+        """Opening = idilation(ierosion(.)) is anti-extensive and idempotent, and
+        leaves a dilated surface unchanged, for any tip (odd or even kernel size)."""
+        torch.manual_seed(1)
+        tip = -torch.rand(ksize, ksize, dtype=torch.float64) * 3.0
+        c = round((ksize - 1) / 2)
+        tip[c, c] = 0.0
+        image = torch.rand(40, 40, dtype=torch.float64) * 5.0
+        opened = idilation(ierosion(image, tip), tip)
+        assert (opened - image).max().item() <= 1e-10
+        torch.testing.assert_close(idilation(ierosion(opened, tip), tip), opened, atol=1e-10, rtol=1e-10)
+        dilated = idilation(image, tip)
+        torch.testing.assert_close(idilation(ierosion(dilated, tip), tip), dilated, atol=1e-10, rtol=1e-10)
+
     def test_dilation_boundary_no_wraparound(self):
         """New version should NOT wrap values from opposite edge (unlike old periodic version)."""
         surface = torch.zeros(64, 64, dtype=torch.float64)

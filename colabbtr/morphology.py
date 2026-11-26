@@ -67,12 +67,19 @@ def ierosion(surface, tip):
     kernel_size, _ = tip.shape
     H, W = surface.shape
     x = surface.unsqueeze(0).unsqueeze(0)  # (1, 1, H, W)
-    x = fixed_padding(x, torch.tensor(kernel_size), dilation=torch.tensor(1), pad_value=float('inf'))
+    # Erosion is the adjoint of idilation: r(x) = min_p image(x - p) - tip(p).
+    # The patch therefore runs in the opposite direction to idilation, i.e. the tip is
+    # point-reflected (and the padding is mirrored, which matters for even kernel sizes).
+    # Without the reflection, idilation(ierosion(image, tip), tip) is a true opening
+    # only for point-symmetric tips.
+    pad_beg:int = int((kernel_size - 1) // 2)
+    pad_end:int = int(kernel_size - 1 - pad_beg)
+    x = F.pad(x, (pad_end, pad_beg, pad_end, pad_beg), value=float('inf'))
     x = F.unfold(x, kernel_size, dilation=1, padding=0, stride=1)  # (B, Cin*kH*kW, L), where L is the numbers of patches
     x = x.unsqueeze(1) # (B, 1, Cin*kH*kW, L)
     L = x.size(-1)
 
-    weight = tip.unsqueeze(0).unsqueeze(0)  # (1, 1, kH, kW)
+    weight = torch.flip(tip, [0, 1]).unsqueeze(0).unsqueeze(0)  # (1, 1, kH, kW)
     weight = weight.view(1, -1) # (Cout, Cin*kH*kW)
     weight = weight.unsqueeze(0).unsqueeze(-1)  # (1, Cout, Cin*kH*kW, 1)
     x = weight - x # (B, Cout, Cin*kH*kW, L)
