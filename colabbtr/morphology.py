@@ -395,6 +395,10 @@ def masked_pixel_btr(images, tip_size, nepoch=1000, lr=None, scan_mask=0, spacin
                     break
 
     tip_estimate = best_tip if best_tip is not None else tip.detach()
+    # A tip and the same tip moved up or down describe the same experiment: only the image eroded
+    # with it moves, by the same amount. The apex is put at zero so that erosion keeps the height
+    # of the substrate where it was.
+    tip_estimate = tip_estimate - tip_estimate.max()
     return tip_estimate, loss_train
 
 def _select_lambda_1se(lambdas, loss_mean, loss_std):
