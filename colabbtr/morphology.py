@@ -410,7 +410,7 @@ def _select_lambda_1se(lambdas, loss_mean, loss_std):
         Input:
             lambdas (array-like) — lambda values (sorted ascending)
             loss_mean (array-like) — mean CV loss for each lambda
-            loss_std (array-like) — std of CV loss for each lambda
+            loss_std (array-like) — standard error of the mean CV loss for each lambda
         Output:
             lambda_opt (float)
     """
@@ -458,7 +458,10 @@ def cross_validate_lambda(images, tip_size, lambda_min=1e-4, lambda_max=0.1, lam
             is_tqdm (bool) — show progress bar for lambda loop
         Output:
             optimal_lambda (float) — selected lambda by one-standard-error rule
-            cv_result (dict) — keys: lambdas, loss_mean, loss_std, lambda_min_idx, lambda_1se_idx
+            cv_result (dict) — keys: lambdas, loss_mean, loss_std (standard deviation over
+                the folds), loss_se (standard error of the mean: the standard deviation with
+                n_folds - 1 in the denominator, divided by sqrt(n_folds)), lambda_min_idx,
+                lambda_1se_idx. The one-standard-error rule uses loss_se.
     """
     n_samples = images.shape[0]
     if n_samples < n_folds:
@@ -475,6 +478,7 @@ def cross_validate_lambda(images, tip_size, lambda_min=1e-4, lambda_max=0.1, lam
 
     loss_means = []
     loss_stds = []
+    loss_ses = []
     for lam in tqdm(lambdas, desc='Evaluating lambdas', disable=not is_tqdm):
         cv_losses = []
         for fold in range(n_folds):
@@ -498,21 +502,23 @@ def cross_validate_lambda(images, tip_size, lambda_min=1e-4, lambda_max=0.1, lam
 
         loss_means.append(float(np.mean(cv_losses)))
         loss_stds.append(float(np.std(cv_losses)))
+        loss_ses.append(float(np.std(cv_losses, ddof=1) / np.sqrt(n_folds)) if n_folds > 1 else 0.0)
 
     loss_mean_arr = np.array(loss_means)
-    loss_std_arr = np.array(loss_stds)
+    loss_se_arr = np.array(loss_ses)
 
     imin = int(np.argmin(loss_mean_arr))
-    threshold = loss_mean_arr[imin] + loss_std_arr[imin]
+    threshold = loss_mean_arr[imin] + loss_se_arr[imin]
     candidates = np.where(loss_mean_arr <= threshold)[0]
     imin_1se = int(np.max(candidates))
 
-    optimal_lambda = _select_lambda_1se(lambdas, loss_means, loss_stds)
+    optimal_lambda = _select_lambda_1se(lambdas, loss_means, loss_ses)
 
     cv_result = {
         'lambdas': lambdas,
         'loss_mean': loss_means,
         'loss_std': loss_stds,
+        'loss_se': loss_ses,
         'lambda_min_idx': imin,
         'lambda_1se_idx': imin_1se,
     }

@@ -94,7 +94,7 @@ class TestCrossValidateLambda:
         )
         assert isinstance(lambda_opt, float)
         assert lambda_opt > 0
-        assert set(cv_result.keys()) == {'lambdas', 'loss_mean', 'loss_std', 'lambda_min_idx', 'lambda_1se_idx'}
+        assert set(cv_result.keys()) == {'lambdas', 'loss_mean', 'loss_std', 'loss_se', 'lambda_min_idx', 'lambda_1se_idx'}
         assert len(cv_result['lambdas']) == 3
         assert len(cv_result['loss_mean']) == 3
         assert len(cv_result['loss_std']) == 3
@@ -198,9 +198,10 @@ class TestNotebookEquivalence:
             loss_mean.append(loss_mean_each)
             loss_std.append(loss_std_each)
 
-        # --- Exact copy of notebook's 1SE rule ---
+        # --- The notebook's 1SE rule, with the standard error of the mean over the folds
+        # (the notebook once added the standard deviation itself, which is not one standard error)
         imin = np.argmin(loss_mean)
-        loss_min_plus_std = loss_mean[imin] + loss_std[imin]
+        loss_min_plus_std = loss_mean[imin] + loss_std[imin] * np.sqrt(p["n_folds"] / (p["n_folds"] - 1)) / np.sqrt(p["n_folds"])
         imin_plus_std = np.where(loss_mean <= loss_min_plus_std)[0]
         imin_plus_std = np.max(imin_plus_std)
 
