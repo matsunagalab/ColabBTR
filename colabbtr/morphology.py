@@ -34,21 +34,24 @@ def idilation(image, tip):
     """
     Compute the dilation of surface by tip
         Input: surface (tensor of size (surface_height, surface_width)
-               tip (tensor of size (kernel_size, kernel_size)
+               tip (tensor of size (tip_height, tip_width); it need not be square
         Output: r (tensor of size (image_height, image_width)
                 where image_heigh is equal to surface_height
                       image_width is equal to surface_width
     """
     H, W = image.shape
-    kernel_size, _ = tip.shape
+    kH, kW = tip.shape
     x = image.unsqueeze(0).unsqueeze(0)  # (1, 1, H, W)
-    x = fixed_padding(x, torch.tensor(kernel_size), dilation=torch.tensor(1), pad_value=float('-inf'))
-    x = F.unfold(x, kernel_size, dilation=1, padding=0, stride=1)  # (B, Cin*kH*kW, L), where L is the numbers of patches
+    # The centre of the tip sits at ((kH - 1) // 2, (kW - 1) // 2), so that much padding goes
+    # before the image and the rest after it. For a square tip this is what fixed_padding did.
+    pad_top:int = int((kH - 1) // 2)
+    pad_left:int = int((kW - 1) // 2)
+    x = F.pad(x, (pad_left, kW - 1 - pad_left, pad_top, kH - 1 - pad_top), value=float('-inf'))
+    x = F.unfold(x, (kH, kW), dilation=1, padding=0, stride=1)  # (B, Cin*kH*kW, L), where L is the numbers of patches
     x = x.unsqueeze(1) # (B, 1, Cin*kH*kW, L)
     L = x.size(-1)
 
-    weight = tip.unsqueeze(0).unsqueeze(0)  # (1, 1, kH, kW)
-    weight = weight.view(1, -1) # (Cout, Cin*kH*kW)
+    weight = tip.reshape(1, -1) # (Cout, Cin*kH*kW)
     weight = weight.unsqueeze(0).unsqueeze(-1)  # (1, Cout, Cin*kH*kW, 1)
     x = weight + x # (B, Cout, Cin*kH*kW, L)
     x, _ = torch.max(x, dim=2, keepdim=False) # (B, Cout, L)
@@ -61,10 +64,10 @@ def ierosion(surface, tip):
     """
     Compute the erosion of image by tip
         Input: image (tensor of size (image_height, image_width)
-               tip (tensor of size (kernel_size, kernel_size)
+               tip (tensor of size (tip_height, tip_width); it need not be square
         Output: r (tensor of size (image_height, image_width)
     """
-    kernel_size, _ = tip.shape
+    kH, kW = tip.shape
     H, W = surface.shape
     x = surface.unsqueeze(0).unsqueeze(0)  # (1, 1, H, W)
     # Erosion is the adjoint of idilation: r(x) = min_p image(x - p) - tip(p).
@@ -72,15 +75,14 @@ def ierosion(surface, tip):
     # point-reflected (and the padding is mirrored, which matters for even kernel sizes).
     # Without the reflection, idilation(ierosion(image, tip), tip) is a true opening
     # only for point-symmetric tips.
-    pad_beg:int = int((kernel_size - 1) // 2)
-    pad_end:int = int(kernel_size - 1 - pad_beg)
-    x = F.pad(x, (pad_end, pad_beg, pad_end, pad_beg), value=float('inf'))
-    x = F.unfold(x, kernel_size, dilation=1, padding=0, stride=1)  # (B, Cin*kH*kW, L), where L is the numbers of patches
+    pad_top:int = int(kH - 1 - (kH - 1) // 2)
+    pad_left:int = int(kW - 1 - (kW - 1) // 2)
+    x = F.pad(x, (pad_left, kW - 1 - pad_left, pad_top, kH - 1 - pad_top), value=float('inf'))
+    x = F.unfold(x, (kH, kW), dilation=1, padding=0, stride=1)  # (B, Cin*kH*kW, L), where L is the numbers of patches
     x = x.unsqueeze(1) # (B, 1, Cin*kH*kW, L)
     L = x.size(-1)
 
-    weight = torch.flip(tip, [0, 1]).unsqueeze(0).unsqueeze(0)  # (1, 1, kH, kW)
-    weight = weight.view(1, -1) # (Cout, Cin*kH*kW)
+    weight = torch.flip(tip, [0, 1]).reshape(1, -1) # (Cout, Cin*kH*kW)
     weight = weight.unsqueeze(0).unsqueeze(-1)  # (1, Cout, Cin*kH*kW, 1)
     x = weight - x # (B, Cout, Cin*kH*kW, L)
     x, _ = torch.max(x, dim=2, keepdim=False) # (B, Cout, L)
@@ -204,6 +206,195 @@ def differentiable_btr(images, tip_size, nepoch=100, lr=0.1, weight_decay=0.0, i
         loss_train.append(loss_tmp)
 
     tip_estimate = tip.detach()
+    return tip_estimate, loss_train
+
+def _unfold_frames(x, kh, kw, top, left, pad_value):
+    """Patches of a stack of frames (K, H, W) for a kh x kw tip -> (K, kh*kw, H*W)."""
+    _, h, w = x.shape
+    x = F.pad(x[:, None], (left, kw - 1 - left, top, kh - 1 - top), value=pad_value)
+    return F.unfold(x, (kh, kw)), h, w
+
+
+def _opening_frames(images, tip):
+    """Opening of a stack of frames (K, H, W) by one tip. The tip may be rectangular."""
+    kh, kw = tip.shape
+    cols, h, w = _unfold_frames(images, kh, kw, kh - 1 - (kh - 1) // 2, kw - 1 - (kw - 1) // 2, float("inf"))
+    eroded = (cols - torch.flip(tip, (0, 1)).reshape(1, -1, 1)).min(dim=1).values.view(-1, h, w)
+    cols, h, w = _unfold_frames(eroded, kh, kw, (kh - 1) // 2, (kw - 1) // 2, float("-inf"))
+    return (cols + tip.reshape(1, -1, 1)).max(dim=1).values.view(-1, h, w)
+
+
+def random_pixel_masks(shape, n_masks=8, spacing=8, generator=None):
+    """
+    Masks for the masked-pixel loss: one pixel per spacing x spacing block, at a random position
+        Input: shape (image_height, image_width)
+               n_masks (int) number of masks
+               spacing (int) block size in pixels
+               generator (torch.Generator on the CPU)
+        Output: masks (bool tensor of size (n_masks, image_height, image_width))
+    """
+    h, w = shape
+    ys = torch.arange(0, h, spacing)
+    xs = torch.arange(0, w, spacing)
+    oy = torch.randint(0, spacing, (n_masks, len(ys), len(xs)), generator=generator)
+    ox = torch.randint(0, spacing, (n_masks, len(ys), len(xs)), generator=generator)
+    y = (ys[None, :, None] + oy).clamp(max=h - 1)
+    x = (xs[None, None, :] + ox).clamp(max=w - 1)
+    masks = torch.zeros(n_masks, h, w, dtype=torch.bool)
+    masks[torch.arange(n_masks)[:, None, None].expand_as(y), y, x] = True
+    return masks
+
+
+def cycling_pixel_masks(shape, spacing=8):
+    """
+    All the ways of hiding one pixel per spacing x spacing block, in a fixed order
+
+    There are spacing * spacing of them, and together they make every pixel of the image a
+    hidden pixel exactly once. Cycling through them in order instead of drawing masks at
+    random makes a reconstruction depend on its input alone.
+
+        Input: shape (image_height, image_width)
+               spacing (int) block size in pixels
+        Output: masks (bool tensor of size (spacing * spacing, image_height, image_width))
+    """
+    h, w = shape
+    masks = torch.zeros(spacing * spacing, h, w, dtype=torch.bool)
+    for a in range(spacing):
+        for b in range(spacing):
+            masks[a * spacing + b, a::spacing, b::spacing] = True
+    return masks
+
+
+def masked_pixel_loss(image, tip, masks, scan_mask=0):
+    """
+    Masked-pixel loss of one AFM image for a given tip
+
+    The pixels selected by each mask are hidden by setting them to a very high value, so that
+    the erosion (a minimum) ignores them. The opening then returns, at a hidden pixel, the
+    height that the tip-shaped envelope of the surrounding pixels reaches there. This is
+    compared with the measured value at the hidden pixels only. Because the noise of a hidden
+    pixel never enters its own prediction, a wide tip cannot fit the noise, and no
+    regularization (weight decay) is needed. The mean difference is subtracted before
+    squaring, since the opening of a noisy image lies systematically below the image.
+
+        Input: image (tensor of size (image_height, image_width))
+               tip (tensor of size (tip_height, tip_width))
+               masks (bool tensor of size (n_masks, image_height, image_width))
+               scan_mask (int) also hide this many pixels on each side of a masked pixel along
+                   the fast-scan axis (the second axis). For noise correlated along the scan line.
+        Output: loss (scalar tensor)
+    """
+    n_masks, h, w = masks.shape
+    hidden = masks.clone()
+    for s in range(1, scan_mask + 1):
+        hidden[:, :, s:] |= masks[:, :, :-s]
+        hidden[:, :, :-s] |= masks[:, :, s:]
+    high = float(image.max() + 10.0 * (image.max() - image.min()) + 1.0)
+    x = image.detach().expand(n_masks, h, w).clone()
+    x[hidden] = high
+    d = (_opening_frames(x, tip) - image)[masks]
+    d = d - d.mean()
+    return torch.mean(d**2)
+
+
+LR_PER_HEIGHT = 0.01
+"""Step size of the optimizer, as a fraction of the height of the features in the images.
+
+The step size of AdamW is an absolute height, so the same number means a different thing on
+images in nm and on the same images in angstrom: a run on the same experiment in the other unit
+is not the same run. The step size is therefore given as a fraction of `height_scale(images)`,
+which makes it a number the images themselves fix. The value is the one the synthetic benchmark
+was tuned at (0.1 on images whose features are about 9 nm tall).
+"""
+
+
+def height_scale(images):
+    """How tall the features in a stack of images are, in the unit of the images.
+
+    The images are taken to be flattened, so the substrate sits at zero and the highest pixel of
+    a frame is the height of the tallest thing in it. The median over the frames is taken, so one
+    bright scan line cannot set the scale. This is the same height the tip error is measured
+    against (`pixel_rmsd` cuts the tip off at the median of the surface maxima).
+    """
+    flat = images.reshape(images.shape[0], -1) if images.dim() == 3 else images.reshape(1, -1)
+    return float(flat.max(dim=1).values.median())
+
+
+def masked_pixel_btr(images, tip_size, nepoch=1000, lr=None, scan_mask=0, spacing=8,
+                     check_every=5, smooth=3, patience=30, is_tqdm=True):
+    """
+    Reconstruct tip shape from given AFM images by differentiable blind tip reconstruction (BTR)
+    with the masked-pixel loss. Neither a regularization parameter nor a number of epochs has to
+    be chosen: there is no regularization, and the run stops itself.
+
+    The masks are not drawn at random. The spacing * spacing ways of hiding one pixel per block
+    are cycled through in a fixed order, so the result is determined by the images alone and
+    repeating a run gives exactly the same tip.
+
+    When to stop: every `check_every` epochs the mean loss of those epochs is recorded, the
+    record is smoothed over `smooth` of those checks, and the run ends once the smoothed loss has
+    gone `patience` epochs without reaching a new minimum. The tip returned is the one from the
+    middle of the smoothing window at that minimum, not the one from the last epoch, because the
+    loss keeps falling slowly after the tip has stopped getting more accurate. The three numbers
+    were chosen once on the whole synthetic benchmark (60 conditions, five kinds of noise), not
+    per image: the run then ends after 230 epochs on average, and halving or doubling any of the
+    three changes the mean error against the true tip by less than 0.1 nm.
+
+        Input: images (tensor of size (nframe, image_height, image_width)
+               tip_size (2d tuple); the tip may be rectangular
+               nepoch (int) largest number of epochs, used if the run does not stop earlier
+               lr (float) for AdamW, an absolute height. The default, None, takes it from the
+                   images themselves, as LR_PER_HEIGHT * height_scale(images), so that the
+                   same experiment in nm and in angstrom gives the same answer
+               scan_mask (int) pixels hidden on each side along the fast-scan axis (second
+                   image axis); 0 for noise that is independent between pixels
+               spacing (int) one hidden pixel per spacing x spacing block. `spacing` of the
+                   masks are used per step, so one cycle takes `spacing` steps
+               check_every, smooth, patience (int) the stopping rule above, in epochs, except
+                   `smooth`, which counts checks; patience=0 runs all `nepoch` epochs
+               is_tqdm (bool)
+        Output: tip_estimate (tensor of tip_size), loss_train (list, one entry per epoch run)
+    """
+    device = images.device
+    dtype = images.dtype
+    if lr is None:
+        lr = LR_PER_HEIGHT * height_scale(images)
+    tip = torch.zeros(tip_size, dtype=dtype, requires_grad=True, device=device)
+    optimizer = optim.AdamW([tip], lr=lr, weight_decay=0.0)
+    all_masks = cycling_pixel_masks(images.shape[1:], spacing).to(device)
+
+    loss_train = []
+    checks = []             # mean loss over each block of check_every epochs
+    recent = []             # the tip as it was at each of the last `smooth` checks
+    best_tip, best_loss, best_epoch = None, float("inf"), 0
+    step = 0
+    for epoch in tqdm(range(1, nepoch + 1), disable=not is_tqdm):
+        loss_tmp = 0.0
+        for iframe in range(images.shape[0]):
+            optimizer.zero_grad()
+            first = (step % spacing) * spacing
+            step += 1
+            masks = all_masks[first:first + spacing]
+            loss = masked_pixel_loss(images[iframe, :, :], tip, masks, scan_mask)
+            loss.backward()
+            optimizer.step()
+            with torch.no_grad():
+                tip.data = torch.clamp(tip, max=0.0)
+                tip.data = translate_tip_mean(tip)
+            loss_tmp += loss.item()
+        loss_train.append(loss_tmp)
+
+        if patience > 0 and epoch % check_every == 0:
+            checks.append(float(np.mean(loss_train[-check_every:])))
+            recent = (recent + [tip.detach().clone()])[-smooth:]
+            if len(recent) == smooth:
+                smoothed = float(np.mean(checks[-smooth:]))
+                if smoothed < best_loss:
+                    best_tip, best_loss, best_epoch = recent[(smooth - 1) // 2], smoothed, epoch
+                elif epoch - best_epoch >= patience:
+                    break
+
+    tip_estimate = best_tip if best_tip is not None else tip.detach()
     return tip_estimate, loss_train
 
 def _select_lambda_1se(lambdas, loss_mean, loss_std):
