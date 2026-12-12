@@ -1,216 +1,120 @@
-# ColabBTR
+<h1 align="center">ColabBTR</h1>
 
-End-to-end differentiable **Blind Tip Reconstruction (BTR)** for Atomic Force Microscopy (AFM) images, implemented in PyTorch.
+<p align="center">
+  <strong>Estimate the shape of an AFM tip from the scan itself.</strong><br>
+  Masked blind tip reconstruction in PyTorch · Runs on a CPU
+</p>
 
-Given a set of AFM images, BTR reconstructs the probe tip shape and removes tip convolution artifacts (dilation) to recover the original sample surface.
+<p align="center">
+  <a href="https://colab.research.google.com/github/matsunagalab/ColabBTR/blob/main/ColabBTR.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open the masked BTR demo in Google Colab"></a>
+  &nbsp; <a href="docs/media/masked-btr.mp4">▶ Watch with sound · 19 s</a>
+  &nbsp; · &nbsp; <a href="ColabBTR.ipynb">View the results</a>
+</p>
 
-## Quick start on Google Colab
+[![Two specks below two DNA origami tiles become a fitting patch. Masked pixels move across it, a 3D tip estimate turns, and the scan and surface estimate appear side by side.](docs/media/masked-btr.gif)](docs/media/masked-btr.mp4)
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/matsunagalab/ColabBTR/blob/main/ColabBTR.ipynb)
+## Two specks, one AFM tip
 
-Open the notebook and follow the interactive steps -- no local setup required.
+The two bright tiles are DNA origami. **Look down and to the left.** Those two tiny spots were scanned with the same probe. Can we use just that corner to estimate how the tip broadened the tiles?
 
-## Local installation
+[**Open the notebook**](https://colab.research.google.com/github/matsunagalab/ColabBTR/blob/main/ColabBTR.ipynb) and choose **Runtime → Run all**. Leave the defaults in place. The notebook loads three real atomic force microscopy (AFM) frames, fits the tip from a 56 × 56 pixel patch in each frame and applies it to the full scans. You can try it without uploading a file or choosing a regularization weight.
 
-Requires Python >= 3.9.
+![Frame 31 and its surface estimate on the same height scale, with the fitted 9 × 9 tip on a separate scale](docs/media/results.png)
 
-### With uv (recommended)
+**Try this** · Follow the line through the lower tile in the notebook. Where do the edges move? Switch the frame selector to see whether the effect persists.
+
+<sub>AFM data adapted from [George Heath, NanoLocz (Zenodo, v2)](https://doi.org/10.5281/zenodo.10670413) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Frames, units and extraction](data/dna_origami/README.md)</sub>
+
+## Why hide pixels?
+
+The width of an AFM feature depends on both the sample and the probe. To estimate the probe, **masked BTR** turns the scan into a prediction task.
+
+1. **Hide** one pixel per 8 × 8 block. Move the mask until every pixel has had a turn.
+2. **Predict** the hidden heights from the visible neighbors by eroding and then dilating with a trial tip.
+3. **Score** only the hidden pixels. Subtract the mean residual, then use the mean squared error to update the tip heights.
+
+The tip cannot use a hidden pixel's own measurement to predict it. The optimizer sets its initial step size from the image heights and stops when the smoothed loss stops improving or it reaches the epoch limit. You choose the tip window. There is no neural network or regularization sweep.
+
+**Read the results as estimates.** The real probe shape is unknown. Erosion with the fitted tip estimates the surface consistent with the scan. Features the probe never reached remain uncertain. The fitting region, correlated scan noise and a changing tip can all affect the result.
+
+## Use your own scan
+
+In the [notebook](ColabBTR.ipynb), choose **My .npy** in step 1 and run all again. Supply raw heights in nm as a single image or a stack of shape `(frames, rows, columns)`. The fast scan runs along columns. The demo takes up to three frames and starts with a central patch. Check that the patch includes sharp features and the full frames have enough exposed substrate to flatten. Select **Download** in the last cell to take the tip, surfaces and loss history with you.
+
+### Python quick start
 
 ```bash
-# 1. Install uv project manager (if you don't already have it)
-curl -LsSf https://astral.sh/uv/install.sh | sh
-
-# 2. Clone and sync
 git clone https://github.com/matsunagalab/ColabBTR.git
 cd ColabBTR
-uv sync            # install core package (torch, tqdm, libasd)
-```
-
-### With pip
-
-```bash
-pip install git+https://github.com/matsunagalab/ColabBTR
-```
-
-## Usage
-
-### As a library
-
-```python
-import torch
-from scipy.spatial.transform import Rotation
-from colabbtr.morphology import (
-    load_pdb_ca, define_tip, afmize_supersampled, ierosion, differentiable_btr,
-)
-
-# 1. Load protein structure (CA atoms) from PDB file
-xyz, radii = load_pdb_ca("data/3A5I.pdb")  # xyz: (N, 3) in nm, radii: (N,) in nm
-xyz = xyz - xyz.mean(dim=0, keepdim=True)   # center the molecule
-
-# 2. Define a conical probe tip (15x15 pixels, 1.0 nm/pixel, half-cone angle 0.3 rad)
-tip = define_tip(torch.zeros(15, 15), resolution_x=1.0, resolution_y=1.0,
-                 probeRadius=2.0, probeAngle=0.3)
-
-# 3. Compute molecular surfaces and simulate AFM images (20 frames)
-#
-# afmize_supersampled builds the surface and the tip on a 5x finer grid, dilates
-# there, and samples the coarse pixel centers last. Doing it the other way round
-# -- surfing() then idilation() on the coarse grid -- point-samples the surface
-# before the tip ever sees it, and every CA bead here (radius 0.225-0.340 nm) is
-# smaller than half the 1 nm pitch, so about a third of the molecular pixels are
-# dropped outright and the peaks come out too low.
-config = {
-    "min_x": -15.0, "max_x": 15.0,
-    "min_y": -15.0, "max_y": 15.0,
-    "resolution_x": 1.0, "resolution_y": 1.0,
-}
-nframe = 20
-surfaces, images = [], []
-for _ in range(nframe):
-    R = torch.tensor(Rotation.random().as_matrix(), dtype=torch.float32)
-    xyz_rot = xyz @ R.T
-    image, surface = afmize_supersampled(   # both (H, W) on the coarse grid
-        xyz_rot, radii, config,
-        probe_radius=2.0, probe_angle=0.3, tip_size=15, factor=5,
-    )
-    surfaces.append(surface)
-    images.append(image)
-surfaces = torch.stack(surfaces)  # (nframe, H, W)
-images = torch.stack(images)      # (nframe, H, W)
-
-# 4. Reconstruct tip shape from AFM images via BTR (200 epochs)
-tip_est, loss = differentiable_btr(
-    images, tip_size=(15, 15), nepoch=200, lr=0.1, weight_decay=0.001,
-)
-
-# 5. Deconvolve: remove tip artifacts to recover the sample surfaces
-surfaces_recovered = torch.stack([ierosion(images[i], tip_est) for i in range(nframe)])
-
-# 6. Compare tip cross-sections (ground truth vs reconstructed)
-import matplotlib.pyplot as plt
-
-center = tip.shape[0] // 2
-pixels = range(tip.shape[1])
-plt.plot(pixels, tip[center, :].numpy(), label="Ground truth")
-plt.plot(pixels, tip_est[center, :].numpy(), label="BTR estimate")
-plt.xlabel("Pixel")
-plt.ylabel("Height (nm)")
-plt.legend()
-plt.title("Tip cross-section (center row)")
-plt.savefig("tip_cross_section.png", dpi=150, bbox_inches="tight")
-plt.show()
-```
-
-### Save results as ASD files
-
-```python
-import libasd
-import numpy as np
-
-# Scanning range (nm) = pixel count × resolution (nm/pixel)
-x_range = images.shape[2]  # 30 pixels × 1.0 nm/pixel = 30 nm
-y_range = images.shape[1]  # 30 pixels × 1.0 nm/pixel = 30 nm
-
-libasd.write_asd("images.asd", images.numpy(), x_scanning_range=x_range, y_scanning_range=y_range)
-libasd.write_asd("surfaces.asd", surfaces.numpy(), x_scanning_range=x_range, y_scanning_range=y_range)
-libasd.write_asd("surfaces_recovered.asd", surfaces_recovered.numpy(), x_scanning_range=x_range, y_scanning_range=y_range)
-
-# Tip shape (single frame)
-tip_range = tip.shape[1]  # 15 pixels × 1.0 nm/pixel = 15 nm
-libasd.write_asd("tip.asd", tip.numpy(), x_scanning_range=tip_range, y_scanning_range=tip_range)
-libasd.write_asd("tip_est.asd", tip_est.numpy(), x_scanning_range=tip_range, y_scanning_range=tip_range)
-```
-
-### Run the Colab notebook locally
-
-```bash
 uv sync --group notebook
 uv run jupyter notebook ColabBTR.ipynb
 ```
 
-## How it works
+From the repository root, the same fit takes a few lines.
 
-AFM images are **dilated** versions of the true sample surface -- the recorded height at each pixel is the maximum of (surface + tip) over the tip footprint. BTR reverses this by optimizing a tip shape that minimizes the reconstruction error:
+```python
+import numpy as np
+import torch
+from colabbtr.preprocess import flatten_frames
+from colabbtr.morphology import masked_pixel_btr, ierosion
 
-1. Start with a flat (zero) tip estimate
-2. For each image: erode by the tip, then dilate back, and compute the MSE with the original
-3. Update the tip via gradient descent (AdamW)
-4. Clamp the tip to non-positive values and re-center after each step
+raw = np.load("data/dna_origami/height_nm.npy")
+flat, _, _ = flatten_frames(raw)
+frames = torch.tensor(flat, dtype=torch.float32)
 
-The key morphological operations (dilation/erosion) are differentiable and JIT-compiled for performance.
+# Fit on the two specks. Apply the tip to the entire first frame.
+patches = frames[:, 164:220, 3:59].contiguous()
+tip, loss = masked_pixel_btr(patches, tip_size=(9, 9))
+surface = ierosion(frames[0], tip)
+```
 
-## Tests
+The tip apex is at zero. The tip and surface retain the input height units. The 9 × 9 window belongs to this example. Choose a window large enough for the probe footprint at your pixel pitch. For noise correlated along the fast scan, `scan_mask=1` also hides the immediate neighbors on that line.
+
+<details>
+<summary>Install just the library with pip</summary>
+
+Python 3.9 or newer and Git are required.
 
 ```bash
-uv sync --group dev
-uv run pytest tests/ -v
+python -m pip install git+https://github.com/matsunagalab/ColabBTR
 ```
 
-The test suite:
+The library install includes the morphology and preprocessing functions. Clone the repository for the notebooks and example files.
 
-- **test_btr.py** -- End-to-end roundtrip: generates synthetic AFM images from PDB [3A5I](https://www.rcsb.org/structure/3A5I) with a known tip, runs BTR, and checks reconstruction quality
-- **test_morphology.py** -- Unit tests for dilation, erosion, tip definition, surfing, translate_tip_mean, Atom2Radius consistency, and PINN models
+</details>
 
-### Visualization
+## Explore further
+
+| Notebook | What you can do |
+| --- | --- |
+| [**ColabBTR**](ColabBTR.ipynb) | Run masked BTR on real DNA origami scans or your own NumPy data. |
+| [Differentiable BTR](DifferentiableBTR.ipynb) | Use the 2023 workflow with file upload, optional denoising, cross-validation and export. |
+| [Dilation](dilation.ipynb) | Simulate how an AFM tip images a protein structure. |
+| [Simulation on stage](simulation_on_stage.ipynb) | Explore molecular dynamics on an AFM stage with OpenMM. |
+| [Development](development.ipynb) | Inspect the underlying morphology operations. |
+
+<details>
+<summary>Check a known tip, run the tests or reproduce the synthetic benchmark</summary>
+
+The [single-tip](data/single_tip/) and [double-tip](data/double_tip/) examples include simulated images, true surfaces and true tips. [Mixed-tip data](data/mixed_tip/) contains a subset of images. The separate [benchmark](benchmarks/) runs the reconstruction defined in [train.py](benchmarks/train.py) on 72 combinations of structures, tips, noise levels and seeds.
 
 ```bash
-uv run python tests/visualize.py
+uv run --group dev pytest tests/ -v
+uv run --group dev python tests/visualize.py
+uv run --group benchmark python benchmarks/prepare.py
+uv run --group benchmark python benchmarks/evaluate.py --quick
+uv run --group benchmark python benchmarks/evaluate.py
+uv run --group benchmark python benchmarks/report.py
 ```
 
-Generates `afmhot`-colored comparison plots (tip shape, surface/image/erosion pipeline, BTR reconstruction) in `tests/`.
+The full sweep can take hours on CPU. Check GPU availability first and compare results only at the same supersampling factor. Outputs go to `benchmark_results/`.
 
-## Benchmark
+</details>
 
-A fixed sweep of 72 conditions (3 PDBs x 2 tip shapes x 4 noise levels x 3 seeds) measuring how accurately BTR recovers a known tip.
+## Credits
 
-```bash
-uv sync --group benchmark
-uv run python benchmarks/prepare.py            # synthesize the data (~5 min)
-uv run python benchmarks/evaluate.py --quick   # one condition, smoke test
-uv run python benchmarks/evaluate.py           # full sweep (~45-60 min on a GPU)
-uv run python benchmarks/report.py             # summary table
-```
+- **Earlier differentiable BTR method** · Y. Matsunaga, S. Fuchigami, T. Ogane and S. Takada. [End-to-end differentiable blind tip reconstruction for noisy atomic force microscopy images](https://doi.org/10.1038/s41598-022-27057-2). *Scientific Reports* **13**, 129 (2023).
+- **Data and visualizations** · [George Heath, DNA Origami Raw AFM Data](https://doi.org/10.5281/zenodo.10670413), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We selected frames, converted units, flattened and cropped scans, and visualized masks and estimates.
+- **Film** · Music by [Sascha Ende](https://ende.app/), *Happy Beats / Business Moves, Vol. 10* (excerpt and fade), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Sound effects by [Kenney](https://kenney.nl/), CC0.
 
-`evaluate.py` picks CUDA > MPS > CPU. The sweep is GPU-bound and takes many hours on CPU, so check that the installed torch actually matches your driver before starting it:
-
-```bash
-uv run python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
-```
-
-A `+cuXXX` build newer than the local NVIDIA driver silently falls back to CPU.
-
-Data and results go to `benchmark_results/` (gitignored). Images are rendered with `afmize_supersampled`; `prepare.py` records the supersampling factor in each file and regenerates anything produced by a different renderer, and `evaluate.py` copies that factor into the result JSONL. RMSD values obtained at different factors are not comparable.
-
-## Notebooks
-
-| Notebook | Description |
-|----------|-------------|
-| **ColabBTR.ipynb** | Main pipeline: data upload, tilt correction, denoising, BTR, erosion, download |
-| **dilation.ipynb** | PDB structure to molecular surface to simulated AFM image |
-| **simulation_on_stage.ipynb** | MD simulation (OpenMM) of molecules on an AFM stage |
-| **development.ipynb** | Development/testing of morphological operations |
-
-## Example data
-
-`data/` contains synthetic test cases (`.npy` arrays):
-
-| Directory | Contents |
-|-----------|----------|
-| `single_tip/` | Single conical tip |
-| `double_tip/` | Bifurcated double tip |
-| `mixed_tip/` | Mixed tip (subset of frames) |
-
-Each includes `images.npy` (AFM images), `surfs.npy` (ground truth surfaces), and `tip.npy` (ground truth tip).
-
-## Citation
-
-```
-Y. Matsunaga, S. Fuchigami, T. Ogane, and S. Takada.
-End-to-end differentiable blind tip reconstruction for noisy atomic force microscopy images.
-Sci. Rep. 13, 129 (2023).
-https://doi.org/10.1038/s41598-022-27057-2
-```
-
-## Contact
-
-Questions or issues? Open a [GitHub issue](https://github.com/matsunagalab/ColabBTR/issues) or email Yasuhiro Matsunaga (ymatsunaga@mail.saitama-u.ac.jp).
+[MIT license for code](LICENSE) · [Ask a question or report an issue](https://github.com/matsunagalab/ColabBTR/issues)

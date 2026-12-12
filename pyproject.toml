@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "colabbtr"
 version = "0.0.1"
-description = """End-to-end differentiable blind tip reconstruction on Colab implemented with PyTorch"""
+description = """Masked blind tip reconstruction for AFM images in PyTorch and Google Colab"""
 readme = "README.md"
 requires-python = ">=3.9"
 authors = [{name = "Yasuhiro Matsunaga", email = "ymatsunaga@mail.saitama-u.ac.jp"}]
