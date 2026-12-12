@@ -2,7 +2,7 @@
 
 <p align="center">
   <strong>Estimate the shape of an AFM tip from the scan itself.</strong><br>
-  Masked blind tip reconstruction in PyTorch · Runs on a CPU
+  Masked blind tip reconstruction in PyTorch · Runs on a CPU or a GPU
 </p>
 
 <p align="center">
@@ -72,6 +72,8 @@ frames = torch.tensor(flat, dtype=torch.float32)
 tip, loss = masked_pixel_btr(frames, tip_size=(13, 13))
 surface = ierosion(frames[0], tip)
 ```
+
+The fit runs on the device that holds the frames. To use a GPU, move them there first: `frames = frames.to("cuda")`. The tip and the surface come back on the same device.
 
 The tip apex is at zero. The tip and surface retain the input height units. The 13 × 13 window belongs to this example. Choose a window large enough for the probe footprint at your pixel pitch. For noise correlated along the fast scan, `scan_mask=1` also hides the immediate neighbors on that line.
 
