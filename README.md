@@ -11,19 +11,26 @@
   &nbsp; · &nbsp; <a href="ColabBTR.ipynb">View the results</a>
 </p>
 
-[![Two specks below two DNA origami tiles become a fitting patch. Masked pixels move across it, a 3D tip estimate turns, and the scan and surface estimate appear side by side.](docs/media/masked-btr.gif)](docs/media/masked-btr.mp4)
+[![A small loop in knotted DNA. Masks cycle across the scan, the fitted tip rotates, and the scan and eroded surface appear side by side.](docs/media/masked-btr.gif)](docs/media/masked-btr.mp4)
 
-## Two specks, one AFM tip
+## Can you trace the loop?
 
-The two bright tiles are DNA origami. **Look down and to the left.** Those two tiny spots were scanned with the same probe. Can we use just that corner to estimate how the tip broadened the tiles?
+Follow the DNA strand from the lower left to the **little loop on the right**. An atomic force microscope (AFM) traces the sample with a probe of finite width. Even a thin strand can leave a wide track.
 
-[**Open the notebook**](https://colab.research.google.com/github/matsunagalab/ColabBTR/blob/main/ColabBTR.ipynb) and choose **Runtime → Run all**. Leave the defaults in place. The notebook loads three real atomic force microscopy (AFM) frames, fits the tip from a 56 × 56 pixel patch in each frame and applies it to the full scans. You can try it without uploading a file or choosing a regularization weight.
+[**Open in Colab**](https://colab.research.google.com/github/matsunagalab/ColabBTR/blob/main/ColabBTR.ipynb) and choose **Runtime → Run all**. Masked BTR estimates the tip from one real scan. Erosion with that tip gives the surface estimate on the right. Both panels use the same height scale. No uploads, artificial broadening or sharpening filters.
 
-![Frame 31 and its surface estimate on the same height scale, with the fitted 9 × 9 tip on a separate scale](docs/media/results.png)
+![Knotted DNA and triangular DNA origami before and after erosion with independently fitted tips. The small loop and the inside edges of the triangles are easier to follow.](docs/media/results.png)
 
-**Try this** · Follow the line through the lower tile in the notebook. Where do the edges move? Switch the frame selector to see whether the effect persists.
+| Choose a scan in step 1 | Where to look | Apparent width¹ | Maximum height |
+| --- | --- | ---: | ---: |
+| **Knotted DNA** | The diagonal strand and the loop below the crossing | 5.73 → 3.24 nm | 3.41 → 2.73 nm |
+| **DNA origami triangles** | The inner edge of the triangle just right of center | 25.81 → 17.61 nm | 2.46 → 2.12 nm |
 
-<sub>AFM data adapted from [George Heath, NanoLocz (Zenodo, v2)](https://doi.org/10.5281/zenodo.10670413) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Frames, units and extraction](data/dna_origami/README.md)</sub>
+¹ Median horizontal width at half maximum in a [selected region](data/afm/#reading-the-profiles). Both peaks also drop. An overly broad tip estimate can lower them. Narrowing alone cannot establish the true diameter or a gain in resolution.
+
+**Try it without running code** · [Download the interactive comparison](https://github.com/matsunagalab/ColabBTR/raw/refs/heads/main/docs/media/gallery.html) and open the HTML file in a browser. Drag across the image to compare contours, then move the scan line to explore the height profiles.
+
+<sub>AFM data adapted from [Gamill et al.](https://doi.org/10.15131/shef.data.27143238.v1) and [Pothineni, Barner & Keller](https://doi.org/10.5281/zenodo.14275812) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Sources and extraction](data/afm/) · [Third example with a DNA minicircle](data/afm/#dna-minicircle)</sub>
 
 ## Why hide pixels?
 
@@ -39,7 +46,7 @@ The tip cannot use a hidden pixel's own measurement to predict it. The optimizer
 
 ## Use your own scan
 
-In the [notebook](ColabBTR.ipynb), choose **My .npy** in step 1 and run all again. Supply raw heights in nm as a single image or a stack of shape `(frames, rows, columns)`. The fast scan runs along columns. The demo takes up to three frames and starts with a central patch. Check that the patch includes sharp features and the full frames have enough exposed substrate to flatten. Select **Download** in the last cell to take the tip, surfaces and loss history with you.
+In the [notebook](ColabBTR.ipynb), choose **My .npy** in step 1 and run all again. Supply raw heights in nm as a single image or a stack of shape `(frames, rows, columns)`. The fast scan runs along columns. Start with a small image that includes sharp features and enough exposed substrate for flattening. All frames contribute to the fit and must share one tip and pixel size. Select **Download** in the last cell to save your results.
 
 ### Python quick start
 
@@ -58,17 +65,15 @@ import torch
 from colabbtr.preprocess import flatten_frames
 from colabbtr.morphology import masked_pixel_btr, ierosion
 
-raw = np.load("data/dna_origami/height_nm.npy")
+with np.load("data/afm/knot.npz") as scan:
+    raw = scan["raw_nm"][None]  # one frame
 flat, _, _ = flatten_frames(raw)
 frames = torch.tensor(flat, dtype=torch.float32)
-
-# Fit on the two specks. Apply the tip to the entire first frame.
-patches = frames[:, 164:220, 3:59].contiguous()
-tip, loss = masked_pixel_btr(patches, tip_size=(9, 9))
+tip, loss = masked_pixel_btr(frames, tip_size=(13, 13))
 surface = ierosion(frames[0], tip)
 ```
 
-The tip apex is at zero. The tip and surface retain the input height units. The 9 × 9 window belongs to this example. Choose a window large enough for the probe footprint at your pixel pitch. For noise correlated along the fast scan, `scan_mask=1` also hides the immediate neighbors on that line.
+The tip apex is at zero. The tip and surface retain the input height units. The 13 × 13 window belongs to this example. Choose a window large enough for the probe footprint at your pixel pitch. For noise correlated along the fast scan, `scan_mask=1` also hides the immediate neighbors on that line.
 
 <details>
 <summary>Install just the library with pip</summary>
@@ -87,7 +92,7 @@ The library install includes the morphology and preprocessing functions. Clone t
 
 | Notebook | What you can do |
 | --- | --- |
-| [**ColabBTR**](ColabBTR.ipynb) | Run masked BTR on real DNA origami scans or your own NumPy data. |
+| [**ColabBTR**](ColabBTR.ipynb) | Run masked BTR on knotted DNA, origami triangles or your own NumPy data. |
 | [Differentiable BTR](DifferentiableBTR.ipynb) | Use the 2023 workflow with file upload, optional denoising, cross-validation and export. |
 | [Dilation](dilation.ipynb) | Simulate how an AFM tip images a protein structure. |
 | [Simulation on stage](simulation_on_stage.ipynb) | Explore molecular dynamics on an AFM stage with OpenMM. |
@@ -114,7 +119,7 @@ The full sweep can take hours on CPU. Check GPU availability first and compare r
 ## Credits
 
 - **Earlier differentiable BTR method** · Y. Matsunaga, S. Fuchigami, T. Ogane and S. Takada. [End-to-end differentiable blind tip reconstruction for noisy atomic force microscopy images](https://doi.org/10.1038/s41598-022-27057-2). *Scientific Reports* **13**, 129 (2023).
-- **Data and visualizations** · [George Heath, DNA Origami Raw AFM Data](https://doi.org/10.5281/zenodo.10670413), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We selected frames, converted units, flattened and cropped scans, and visualized masks and estimates.
+- **Data and visualizations** · [Knotted DNA](https://doi.org/10.15131/shef.data.27143238.v1) and [origami triangles](https://doi.org/10.5281/zenodo.14275812), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We cropped and flattened scans and visualized heights, masks and estimates. [Data credits](data/afm/) · [Earlier DNA tiles example data](data/dna_origami/)
 - **Film** · Music by [Sascha Ende](https://ende.app/), *Happy Beats / Business Moves, Vol. 10* (excerpt and fade), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Sound effects by [Kenney](https://kenney.nl/), CC0.
 
 [MIT license for code](LICENSE) · [Ask a question or report an issue](https://github.com/matsunagalab/ColabBTR/issues)
