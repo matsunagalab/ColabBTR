@@ -278,8 +278,9 @@ def masked_pixel_loss(image, tip, masks, scan_mask=0):
     squaring, since the opening of a noisy image lies systematically below the image.
 
         Input: image (tensor of size (image_height, image_width))
-               tip (tensor of size (tip_height, tip_width))
-               masks (bool tensor of size (n_masks, image_height, image_width))
+               tip (nonpositive tensor of size (tip_height, tip_width))
+               masks (bool tensor of size (n_masks, image_height, image_width)).
+                   Each tip footprint must retain at least one unmasked pixel.
                scan_mask (int) also hide this many pixels on each side of a masked pixel along
                    the fast-scan axis (the second axis). For noise correlated along the scan line.
         Output: loss (scalar tensor)
@@ -289,7 +290,9 @@ def masked_pixel_loss(image, tip, masks, scan_mask=0):
     for s in range(1, scan_mask + 1):
         hidden[:, :, s:] |= masks[:, :, :-s]
         hidden[:, :, :-s] |= masks[:, :, s:]
-    high = float(image.max() + 10.0 * (image.max() - image.min()) + 1.0)
+    # Every unmasked erosion term is at most max(image) - min(tip).
+    # Since tip <= 0, a masked term is at least high, even on a flat image.
+    high = image.detach().max() - tip.detach().min() + 1.0
     x = image.detach().expand(n_masks, h, w).clone()
     x[hidden] = high
     d = (_opening_frames(x, tip) - image)[masks]

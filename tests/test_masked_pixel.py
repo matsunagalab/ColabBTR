@@ -84,6 +84,19 @@ def test_the_run_stops_itself_before_the_epoch_limit():
     assert not torch.equal(est, last), "the returned tip is not the one from the last epoch"
 
 
+def test_masked_pixels_do_not_cap_predictions_on_a_flat_image():
+    # A flat image has zero range, but the asymmetric tip still permits a
+    # height of 4 at the left edge and 2 in the interior when those pixels
+    # are withheld. A fill based on the image range alone caps both at 1.
+    image = torch.zeros((1, 5), dtype=torch.float64)
+    tip = torch.tensor([[-4., 0., -2.]], dtype=image.dtype, requires_grad=True)
+    masks = torch.tensor([[[True, False, False, True, False]]])
+    loss = masked_pixel_loss(image, tip, masks)
+    assert loss.item() == 1.0  # centered residuals +1 and -1
+    loss.backward()
+    assert torch.equal(tip.grad, torch.tensor([[-1., 0., 1.]], dtype=image.dtype))
+
+
 def test_loss_is_smallest_near_the_true_tip_without_noise():
     tip = _tip()
     images = torch.stack([idilation(s, tip) for s in _scene(4)])
