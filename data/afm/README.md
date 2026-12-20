@@ -35,7 +35,7 @@ np.testing.assert_array_equal(knot.image[270:398, 190:318], np.load("knot.npz")[
 np.testing.assert_array_equal(triangles.image[74:170, 36:132], np.load("triangles.npz")["raw_nm"])
 ```
 
-We cropped the height arrays and added the sample label, crop origin, pixel pitch, tip window and display settings. The notebook removes tilt and scan-line offsets with `flatten_frames`, fits a separate tip to each entire crop with `masked_pixel_btr` and applies `ierosion` to the same flattened image. The figures, movie and [offline viewer](../../docs/media/gallery.html) visualize these measurements and estimates. Each pair shares a color scale, from −0.25 nm to 3.5 nm for the knot or 2.5 nm for the triangles. No added noise, simulated probe, sharpening filter or registration was used.
+We cropped the height arrays and added the sample label, crop origin, pixel pitch, tip window and display settings. The notebook removes tilt and scan-line offsets with `flatten_frames`, fits a separate tip to each entire crop with `masked_pixel_btr` and applies `ierosion` to the same flattened image. The figures, movie and [interactive viewer](https://matsunagalab.github.io/ColabBTR/media/gallery.html) visualize these measurements and estimates. Each pair shares a color scale, from −0.25 nm to 3.5 nm for the knot or 2.5 nm for the triangles. No added noise, simulated probe, sharpening filter or registration was used.
 
 ## Reading the profiles
 

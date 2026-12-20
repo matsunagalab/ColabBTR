@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://colab.research.google.com/github/matsunagalab/ColabBTR/blob/main/ColabBTR.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open in Colab"></a>
   &nbsp; <a href="docs/media/masked-btr.mp4">▶ Watch the video (with sound)</a>
-  &nbsp; · &nbsp; <a href="https://github.com/matsunagalab/ColabBTR/raw/refs/heads/main/docs/media/gallery.html">Interactive comparison</a>
+  &nbsp; · &nbsp; <a href="https://matsunagalab.github.io/ColabBTR/media/gallery.html">Interactive comparison</a>
 </p>
 
 [![Overview of masked blind tip reconstruction and morphological erosion on an AFM scan](docs/media/masked-btr.gif)](docs/media/masked-btr.mp4)
@@ -28,7 +28,7 @@ On real scans, conventional BTR easily overfits experimental noise unless regula
 ## Try It Now
 
 - **Run in Google Colab (no setup)** — [**Open `ColabBTR.ipynb`**](https://colab.research.google.com/github/matsunagalab/ColabBTR/blob/main/ColabBTR.ipynb) and select **Runtime → Run all** to test masked BTR on built-in AFM scans, or select **My .npy** in Step 1 to upload your own height array (`(H, W)` or `(frames, H, W)` in `nm`, fast-scan axis along columns, with exposed substrate for flattening).
-- **Inspect interactively in a browser** — [Download `gallery.html`](https://github.com/matsunagalab/ColabBTR/raw/refs/heads/main/docs/media/gallery.html) and open it locally to drag across the before/after scans and compare cross-sectional height profiles without running any code.
+- **Inspect interactively in a browser** — [**Open the interactive comparison**](https://matsunagalab.github.io/ColabBTR/media/gallery.html) to drag across the before/after scans and compare cross-sectional height profiles without running any code.
 
 ## Installation
 
