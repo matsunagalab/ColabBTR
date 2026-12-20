@@ -1,56 +1,45 @@
 <h1 align="center">ColabBTR</h1>
 
 <p align="center">
-  <strong>Reduce tip broadening in AFM images with masked BTR and erosion.</strong><br>
-  Masked blind tip reconstruction in PyTorch · Runs on a CPU or a GPU
+  <strong>Parameter-free blind tip reconstruction for AFM images.</strong><br>
+  PyTorch &amp; Google Colab · Runs on CPU or GPU
 </p>
 
 <p align="center">
-  <a href="https://colab.research.google.com/github/matsunagalab/ColabBTR/blob/main/ColabBTR.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open the masked BTR demo in Google Colab"></a>
-  &nbsp; <a href="docs/media/masked-btr.mp4">▶ Watch with sound · 19 s</a>
-  &nbsp; · &nbsp; <a href="ColabBTR.ipynb">View the results</a>
+  <a href="https://colab.research.google.com/github/matsunagalab/ColabBTR/blob/main/ColabBTR.ipynb"><img src="https://colab.research.google.com/assets/colab-badge.svg" alt="Open in Colab"></a>
+  &nbsp; <a href="docs/media/masked-btr.mp4">▶ Watch the video (with sound)</a>
+  &nbsp; · &nbsp; <a href="https://github.com/matsunagalab/ColabBTR/raw/refs/heads/main/docs/media/gallery.html">Interactive comparison</a>
 </p>
 
-[![Reduce tip broadening. After masked BTR and erosion, the median apparent width in the marked region of a knotted DNA scan changes from 5.73 to 3.24 nm.](docs/media/masked-btr.gif)](docs/media/masked-btr.mp4)
+[![Overview of masked blind tip reconstruction and morphological erosion on an AFM scan](docs/media/masked-btr.gif)](docs/media/masked-btr.mp4)
 
-## How much does the apparent width change?
+## Overview
 
-In the example above, the apparent width of a DNA strand drops from **5.73 to 3.24 nm** in the marked region. The maximum height in the scan also drops, from **3.41 to 2.73 nm**.
+An atomic force microscope (AFM) images a sample by tracing its surface with a physical probe tip. Because the tip has a finite width, its sides touch elevated features before the apex reaches them, making molecules and sharp structures appear wider than they actually are. This distortion is known as **tip broadening** (or the **tip convolution artifact**).
 
-An atomic force microscope (AFM) can make narrow features look wider because its tip has a finite width. To reduce this broadening, ColabBTR estimates the tip from the scan itself using **masked blind tip reconstruction (BTR)**. It then uses the fitted tip for **morphological erosion** to estimate the sample surface.
+If the tip shape were known, we could reverse much of this broadening by **morphological erosion** to recover a sharper view of the sample surface. In practice, however, the exact geometry of each probe is unknown and can change during imaging. **Blind Tip Reconstruction (BTR)** addresses this by estimating the tip shape directly from the AFM image itself, and then eroding the image with the estimated tip.
 
-[**Open in Colab**](https://colab.research.google.com/github/matsunagalab/ColabBTR/blob/main/ColabBTR.ipynb) and choose **Runtime → Run all**. Compare the flattened scan (left) with the surface estimate (right) on the same height scale. Use the height profiles to compare widths and peak heights.
+On real scans, conventional BTR easily overfits experimental noise unless regularization parameters are carefully tuned. **ColabBTR** implements **masked BTR**, which hides subsets of pixels and optimizes the tip to predict those hidden heights from surrounding pixels (watch the [video above](docs/media/masked-btr.mp4) for the visual intuition). Because a pixel's noise never enters its own prediction, the tip does not fit independent noise—making tip reconstruction **parameter-free**, with automatic step-size scaling and early stopping. You only choose a tip window size.
 
-![Flattened scans and surface estimates for knotted DNA and DNA origami triangles. In both examples, the selected features are narrower and the maximum height is lower after erosion.](docs/media/results.png)
+![AFM scans before and after masked BTR and erosion on knotted DNA and DNA origami triangles](docs/media/results.png)
 
-| Choose a scan in step 1 | Feature measured for width | Apparent width¹ | Maximum height |
-| --- | --- | ---: | ---: |
-| **Knotted DNA** | Diagonal strand left of center | 5.73 → 3.24 nm | 3.41 → 2.73 nm |
-| **DNA origami triangles** | Left side of the triangle just right of center | 25.81 → 17.61 nm | 2.46 → 2.12 nm |
+<sub>Examples on open AFM datasets adapted from <a href="https://doi.org/10.15131/shef.data.27143238.v1">Gamill et al.</a> (knotted DNA) and <a href="https://doi.org/10.5281/zenodo.14275812">Pothineni, Barner &amp; Keller</a> (DNA origami triangles), <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> (<a href="data/afm/">data details</a>).</sub>
 
-¹ Median horizontal width at half maximum in a [selected region](data/afm/#reading-the-profiles). An overly broad tip estimate can lower peaks. Narrowing alone cannot establish the true diameter or a gain in resolution.
+## Try It Now
 
-**Try it without running code** · [Download the interactive comparison](https://github.com/matsunagalab/ColabBTR/raw/refs/heads/main/docs/media/gallery.html) and open the HTML file in a browser. Drag across the image to compare contours, then move the scan line to explore the height profiles.
+- **Run in Google Colab (no setup)** — [**Open `ColabBTR.ipynb`**](https://colab.research.google.com/github/matsunagalab/ColabBTR/blob/main/ColabBTR.ipynb) and select **Runtime → Run all** to test masked BTR on built-in AFM scans, or select **My .npy** in Step 1 to upload your own height array (`(H, W)` or `(frames, H, W)` in `nm`, fast-scan axis along columns, with exposed substrate for flattening).
+- **Inspect interactively in a browser** — [Download `gallery.html`](https://github.com/matsunagalab/ColabBTR/raw/refs/heads/main/docs/media/gallery.html) and open it locally to drag across the before/after scans and compare cross-sectional height profiles without running any code.
 
-<sub>AFM data adapted from [Gamill et al.](https://doi.org/10.15131/shef.data.27143238.v1) and [Pothineni, Barner & Keller](https://doi.org/10.5281/zenodo.14275812) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Sources and extraction](data/afm/) · [Third example with a DNA minicircle](data/afm/#dna-minicircle)</sub>
+## Installation
 
-## Why hide pixels?
+Requires Python >= 3.9 and Git.
 
-How can a scan tell us about the tip that made it? **Masked BTR** tests how well a candidate tip predicts measurements withheld from the scan.
+```bash
+# Install as a Python library
+python -m pip install git+https://github.com/matsunagalab/ColabBTR
+```
 
-1. **Hide** one pixel per 8 × 8 block. Move the mask until every pixel has had a turn.
-2. **Predict** the hidden heights from the visible neighbors by eroding and then dilating with a trial tip.
-3. **Score** only the hidden pixels. Subtract the mean residual, then use the mean squared error to update the tip heights.
-
-The tip cannot use a hidden pixel's own measurement to predict it. The optimizer sets its initial step size from the image heights and stops when the smoothed loss stops improving or it reaches the epoch limit. You choose the tip window. There is no neural network or regularization sweep.
-
-**Read the results as estimates.** The real probe shape is unknown. Erosion with the fitted tip estimates the surface consistent with the scan. Features the probe never reached remain uncertain. The fitting region, correlated scan noise and a changing tip can all affect the result.
-
-## Use your own scan
-
-In the [notebook](ColabBTR.ipynb), choose **My .npy** in step 1 and run all again. Supply raw heights in nm as a single image or a stack of shape `(frames, rows, columns)`. The fast scan runs along columns. Start with a small image that includes sharp features and enough exposed substrate for flattening. All frames contribute to the fit and must share one tip and pixel size. Select **Download** in the last cell to save your results.
-
-### Python quick start
+To run the notebooks and bundled examples locally with [uv](https://docs.astral.sh/uv/):
 
 ```bash
 git clone https://github.com/matsunagalab/ColabBTR.git
@@ -59,7 +48,7 @@ uv sync --group notebook
 uv run jupyter notebook ColabBTR.ipynb
 ```
 
-From the repository root, the same fit takes a few lines.
+## Python Quick Start
 
 ```python
 import numpy as np
@@ -67,45 +56,53 @@ import torch
 from colabbtr.preprocess import flatten_frames
 from colabbtr.morphology import masked_pixel_btr, ierosion
 
+# 1. Load raw AFM height frames: shape (n_frames, H, W), fast-scan axis along columns (W)
 with np.load("data/afm/knot.npz") as scan:
-    raw = scan["raw_nm"][None]  # one frame
-flat, _, _ = flatten_frames(raw)
-frames = torch.tensor(flat, dtype=torch.float32)
-tip, loss = masked_pixel_btr(frames, tip_size=(13, 13))
-surface = ierosion(frames[0], tip)
+    raw = scan["raw_nm"][None]  # single frame -> (1, H, W) in nm
+
+# 2. Subtract RANSAC substrate plane tilt and per-line median offsets
+flat, substrate_masks, info = flatten_frames(raw)
+
+# 3. Estimate the tip (parameter-free) and erode each frame to recover the surface
+frames = torch.tensor(flat, dtype=torch.float32)  # use .to("cuda") or .to("mps") for GPU
+tip, loss_history = masked_pixel_btr(frames, tip_size=(13, 13))
+surfaces = torch.stack([ierosion(frame, tip) for frame in frames])
 ```
 
-The fit runs on the device that holds the frames. To use a GPU, move them there first: `frames = frames.to("cuda")`. The tip and the surface come back on the same device.
+### Key API & Conventions
 
-The tip apex is at zero. The tip and surface retain the input height units. The 13 × 13 window belongs to this example. Choose a window large enough for the probe footprint at your pixel pitch. For noise correlated along the fast scan, `scan_mask=1` also hides the immediate neighbors on that line.
+- **Array shapes & axes**:
+  - `flatten_frames` and `masked_pixel_btr` take a 3D stack `(n_frames, H, W)` (wrap a single 2D scan `(H, W)` as `raw[None]`). All frames in the stack contribute to fitting a single shared tip.
+  - The last axis (`W`, columns) is the **fast-scan direction**.
+  - `ierosion(image, tip)` and `idilation(surface, tip)` operate on a **single 2D frame** `(H, W)` and a 2D `tip` `(kh, kw)`.
+- **Units & preprocessing**:
+  - `flatten_frames(frames, thr=None)` fits a plane by RANSAC to exposed substrate pixels and aligns scan lines so the substrate sits at `0`. Its default inlier threshold assumes heights in **`nm`** (pass `thr` explicitly for other units).
+  - `masked_pixel_btr` scales its optimizer step size automatically from the image feature height, so `tip` and eroded `surfaces` preserve whatever height unit `frames` uses.
+- **Tip shape & options**:
+  - `tip_size=(kh, kw)` sets the tip grid dimensions in pixels (odd integers large enough to cover the probe footprint at your pixel pitch; rectangular tips are supported).
+  - The returned `tip` is non-positive (`tip <= 0`) with its apex at `0.0`.
+  - For noise correlated along the fast-scan line, pass `scan_mask=1` (or higher) to `masked_pixel_btr` so immediate horizontal neighbors of each masked pixel are also withheld.
+  - Mask cycling is deterministic (two runs on the same input produce the exact same tip) and stops automatically when smoothed loss converges.
+- **Device & dtype**:
+  - Computations run on the device (`cpu`, `cuda`, `mps`) and floating-point dtype of `frames`, returning tensors on the same device.
+- **Additional utilities in `colabbtr.morphology`**:
+  - Regularized BTR (2023 workflow): `differentiable_btr(images, tip_size, nepoch=100, lr=0.1, weight_decay=0.0)` and `cross_validate_lambda(images, tip_size, ...)`.
+  - Synthetic AFM simulation from PDB structures: `load_pdb_ca`, `define_tip`, `surfing_supersampled`, and `afmize_supersampled`.
 
-<details>
-<summary>Install just the library with pip</summary>
+## Notebooks
 
-Python 3.9 or newer and Git are required.
-
-```bash
-python -m pip install git+https://github.com/matsunagalab/ColabBTR
-```
-
-The library install includes the morphology and preprocessing functions. Clone the repository for the notebooks and example files.
-
-</details>
-
-## Explore further
-
-| Notebook | What you can do |
+| Notebook | Description |
 | --- | --- |
-| [**ColabBTR**](ColabBTR.ipynb) | Run masked BTR on knotted DNA, origami triangles or your own NumPy data. |
-| [Differentiable BTR](DifferentiableBTR.ipynb) | Use the 2023 workflow with file upload, optional denoising, cross-validation and export. |
-| [Dilation](dilation.ipynb) | Simulate how an AFM tip images a protein structure. |
-| [Simulation on stage](simulation_on_stage.ipynb) | Explore molecular dynamics on an AFM stage with OpenMM. |
-| [Development](development.ipynb) | Inspect the underlying morphology operations. |
+| [**ColabBTR.ipynb**](ColabBTR.ipynb) | Parameter-free masked BTR and erosion on real AFM scans or your own `.npy` data. |
+| [DifferentiableBTR.ipynb](DifferentiableBTR.ipynb) | Earlier regularized BTR workflow (2023) with denoising, cross-validation, and export. |
+| [dilation.ipynb](dilation.ipynb) | Simulate how an AFM tip images a protein structure from a PDB file. |
+| [simulation_on_stage.ipynb](simulation_on_stage.ipynb) | Molecular dynamics of molecules on an AFM stage with OpenMM. |
+| [development.ipynb](development.ipynb) | Interactive inspection of morphological dilation and erosion operations. |
 
 <details>
-<summary>Check a known tip, run the tests or reproduce the synthetic benchmark</summary>
+<summary>Tests and synthetic benchmark</summary>
 
-The [single-tip](data/single_tip/) and [double-tip](data/double_tip/) examples include simulated images, true surfaces and true tips. [Mixed-tip data](data/mixed_tip/) contains a subset of images. The separate [benchmark](benchmarks/) runs the reconstruction defined in [train.py](benchmarks/train.py) on 72 combinations of structures, tips, noise levels and seeds.
+Synthetic ground-truth datasets are included in [`data/single_tip/`](data/single_tip/), [`data/double_tip/`](data/double_tip/), and [`data/mixed_tip/`](data/mixed_tip/). [`benchmarks/`](benchmarks/) evaluates tip reconstruction across structures, tip shapes, noise levels, and seeds.
 
 ```bash
 uv run --group dev pytest tests/ -v
@@ -116,14 +113,14 @@ uv run --group benchmark python benchmarks/evaluate.py
 uv run --group benchmark python benchmarks/report.py
 ```
 
-The full sweep can take hours on CPU. Check GPU availability first and compare results only at the same supersampling factor. Outputs go to `benchmark_results/`.
+Outputs are written to `benchmark_results/`. Use a GPU for the full benchmark sweep.
 
 </details>
 
-## Credits
+## Citation & Credits
 
-- **Earlier differentiable BTR method** · Y. Matsunaga, S. Fuchigami, T. Ogane and S. Takada. [End-to-end differentiable blind tip reconstruction for noisy atomic force microscopy images](https://doi.org/10.1038/s41598-022-27057-2). *Scientific Reports* **13**, 129 (2023).
-- **Data and visualizations** · [Knotted DNA](https://doi.org/10.15131/shef.data.27143238.v1) and [origami triangles](https://doi.org/10.5281/zenodo.14275812), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). We cropped and flattened scans and visualized heights, masks and estimates. [Data credits](data/afm/) · [Earlier DNA tiles example data](data/dna_origami/)
-- **Film** · Music by [Sascha Ende](https://ende.app/), *Happy Beats / Business Moves, Vol. 10* (excerpt and fade), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Sound effects by [Kenney](https://kenney.nl/), CC0.
+- **Reference** · Y. Matsunaga, S. Fuchigami, T. Ogane, and S. Takada, "[End-to-end differentiable blind tip reconstruction for noisy atomic force microscopy images](https://doi.org/10.1038/s41598-022-27057-2)," *Scientific Reports* **13**, 129 (2023).
+- **AFM datasets** · Adapted from [Gamill et al.](https://doi.org/10.15131/shef.data.27143238.v1) and [Pothineni, Barner & Keller](https://doi.org/10.5281/zenodo.14275812) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ([details](data/afm/); [earlier DNA origami tiles](data/dna_origami/)).
+- **Video audio** · Music by [Sascha Ende](https://ende.app/) (*Happy Beats / Business Moves, Vol. 10*, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); sound effects by [Kenney](https://kenney.nl/) (CC0).
 
-[MIT license for code](LICENSE) · [Ask a question or report an issue](https://github.com/matsunagalab/ColabBTR/issues)
+[MIT License](LICENSE) · [Issues & Questions](https://github.com/matsunagalab/ColabBTR/issues)
