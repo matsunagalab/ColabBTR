@@ -1,7 +1,7 @@
 <h1 align="center">ColabBTR</h1>
 
 <p align="center">
-  <strong>Estimate the shape of an AFM tip from the scan itself.</strong><br>
+  <strong>Reduce tip broadening in AFM images with masked BTR and erosion.</strong><br>
   Masked blind tip reconstruction in PyTorch · Runs on a CPU or a GPU
 </p>
 
@@ -11,22 +11,24 @@
   &nbsp; · &nbsp; <a href="ColabBTR.ipynb">View the results</a>
 </p>
 
-[![A small loop in knotted DNA. Masks cycle across the scan, the fitted tip rotates, and the scan and eroded surface appear side by side.](docs/media/masked-btr.gif)](docs/media/masked-btr.mp4)
+[![Reduce tip broadening. After masked BTR and erosion, the median apparent width in the marked region of a knotted DNA scan changes from 5.73 to 3.24 nm.](docs/media/masked-btr.gif)](docs/media/masked-btr.mp4)
 
-## Can you trace the loop?
+## How much does the apparent width change?
 
-Follow the DNA strand from the lower left to the **little loop on the right**. An atomic force microscope (AFM) traces the sample with a probe of finite width. Even a thin strand can leave a wide track.
+In the example above, the apparent width of a DNA strand drops from **5.73 to 3.24 nm** in the marked region. The maximum height in the scan also drops, from **3.41 to 2.73 nm**.
 
-[**Open in Colab**](https://colab.research.google.com/github/matsunagalab/ColabBTR/blob/main/ColabBTR.ipynb) and choose **Runtime → Run all**. Masked BTR estimates the tip from one real scan. Erosion with that tip gives the surface estimate on the right. Both panels use the same height scale. No uploads, artificial broadening or sharpening filters.
+An atomic force microscope (AFM) can make narrow features look wider because its tip has a finite width. To reduce this broadening, ColabBTR estimates the tip from the scan itself using **masked blind tip reconstruction (BTR)**. It then uses the fitted tip for **morphological erosion** to estimate the sample surface.
 
-![Knotted DNA and triangular DNA origami before and after erosion with independently fitted tips. The small loop and the inside edges of the triangles are easier to follow.](docs/media/results.png)
+[**Open in Colab**](https://colab.research.google.com/github/matsunagalab/ColabBTR/blob/main/ColabBTR.ipynb) and choose **Runtime → Run all**. Compare the flattened scan (left) with the surface estimate (right) on the same height scale. Use the height profiles to compare widths and peak heights.
 
-| Choose a scan in step 1 | Where to look | Apparent width¹ | Maximum height |
+![Flattened scans and surface estimates for knotted DNA and DNA origami triangles. In both examples, the selected features are narrower and the maximum height is lower after erosion.](docs/media/results.png)
+
+| Choose a scan in step 1 | Feature measured for width | Apparent width¹ | Maximum height |
 | --- | --- | ---: | ---: |
-| **Knotted DNA** | The diagonal strand and the loop below the crossing | 5.73 → 3.24 nm | 3.41 → 2.73 nm |
-| **DNA origami triangles** | The inner edge of the triangle just right of center | 25.81 → 17.61 nm | 2.46 → 2.12 nm |
+| **Knotted DNA** | Diagonal strand left of center | 5.73 → 3.24 nm | 3.41 → 2.73 nm |
+| **DNA origami triangles** | Left side of the triangle just right of center | 25.81 → 17.61 nm | 2.46 → 2.12 nm |
 
-¹ Median horizontal width at half maximum in a [selected region](data/afm/#reading-the-profiles). Both peaks also drop. An overly broad tip estimate can lower them. Narrowing alone cannot establish the true diameter or a gain in resolution.
+¹ Median horizontal width at half maximum in a [selected region](data/afm/#reading-the-profiles). An overly broad tip estimate can lower peaks. Narrowing alone cannot establish the true diameter or a gain in resolution.
 
 **Try it without running code** · [Download the interactive comparison](https://github.com/matsunagalab/ColabBTR/raw/refs/heads/main/docs/media/gallery.html) and open the HTML file in a browser. Drag across the image to compare contours, then move the scan line to explore the height profiles.
 
@@ -34,7 +36,7 @@ Follow the DNA strand from the lower left to the **little loop on the right**. A
 
 ## Why hide pixels?
 
-The width of an AFM feature depends on both the sample and the probe. To estimate the probe, **masked BTR** turns the scan into a prediction task.
+How can a scan tell us about the tip that made it? **Masked BTR** tests how well a candidate tip predicts measurements withheld from the scan.
 
 1. **Hide** one pixel per 8 × 8 block. Move the mask until every pixel has had a turn.
 2. **Predict** the hidden heights from the visible neighbors by eroding and then dilating with a trial tip.
