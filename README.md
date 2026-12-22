@@ -121,7 +121,7 @@ Outputs are written to `benchmark_results/`. Use a GPU for the full benchmark sw
 ## Citation & Credits
 
 - **Masked BTR (preprint)** · Y. Matsunaga, S. Shiga, N. Kodera, R. Maejima, and K. Nakamura, "[Tuning-free blind tip reconstruction for noisy atomic force microscopy images](https://www.biorxiv.org/content/10.64898/2026.12.18.775404v1)," *bioRxiv* 2026.12.18.775404 (2026).
-- **Regularized BTR** · Y. Matsunaga, S. Fuchigami, T. Ogane, and S. Takada, "[End-to-end differentiable blind tip reconstruction for noisy atomic force microscopy images](https://doi.org/10.1038/s41598-022-27057-2)," *Scientific Reports* **13**, 129 (2023).
+- **Differentiable BTR** · Y. Matsunaga, S. Fuchigami, T. Ogane, and S. Takada, "[End-to-end differentiable blind tip reconstruction for noisy atomic force microscopy images](https://doi.org/10.1038/s41598-022-27057-2)," *Scientific Reports* **13**, 129 (2023).
 - **AFM datasets** · Adapted from [Gamill et al.](https://doi.org/10.15131/shef.data.27143238.v1) and [Pothineni, Barner & Keller](https://doi.org/10.5281/zenodo.14275812) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ([details](data/afm/); [earlier DNA origami tiles](data/dna_origami/)).
 - **Video audio** · Music by [Sascha Ende](https://ende.app/) (*Happy Beats / Business Moves, Vol. 10*, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)); sound effects by [Kenney](https://kenney.nl/) (CC0).
 
