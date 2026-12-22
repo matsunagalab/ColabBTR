@@ -87,7 +87,7 @@ surfaces = torch.stack([ierosion(frame, tip) for frame in frames])
 - **Device & dtype**:
   - Computations run on the device (`cpu`, `cuda`, `mps`) and floating-point dtype of `frames`, returning tensors on the same device.
 - **Additional utilities in `colabbtr.morphology`**:
-  - Regularized BTR (2023 workflow): `differentiable_btr(images, tip_size, nepoch=100, lr=0.1, weight_decay=0.0)` and `cross_validate_lambda(images, tip_size, ...)`.
+  - Differentiable BTR (2023 workflow): `differentiable_btr(images, tip_size, nepoch=100, lr=0.1, weight_decay=0.0)` and `cross_validate_lambda(images, tip_size, ...)`.
   - Synthetic AFM simulation from PDB structures: `load_pdb_ca`, `define_tip`, `surfing_supersampled`, and `afmize_supersampled`.
 
 ## Notebooks
@@ -95,7 +95,7 @@ surfaces = torch.stack([ierosion(frame, tip) for frame in frames])
 | Notebook | Description |
 | --- | --- |
 | [**ColabBTR.ipynb**](ColabBTR.ipynb) | Parameter-free masked BTR and erosion on real AFM scans or your own `.npy` data. |
-| [DifferentiableBTR.ipynb](DifferentiableBTR.ipynb) | Earlier regularized BTR workflow (2023) with denoising, cross-validation, and export. |
+| [DifferentiableBTR.ipynb](DifferentiableBTR.ipynb) | Earlier differentiable BTR workflow (2023) with denoising, cross-validation, and export. |
 | [dilation.ipynb](dilation.ipynb) | Simulate how an AFM tip images a protein structure from a PDB file. |
 | [simulation_on_stage.ipynb](simulation_on_stage.ipynb) | Molecular dynamics of molecules on an AFM stage with OpenMM. |
 | [development.ipynb](development.ipynb) | Interactive inspection of morphological dilation and erosion operations. |
