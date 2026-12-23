@@ -1,7 +1,7 @@
 <h1 align="center">ColabBTR</h1>
 
 <p align="center">
-  <strong>Parameter-free blind tip reconstruction for AFM images.</strong><br>
+  <strong>Tuning-free blind tip reconstruction for AFM images with masked BTR</strong><br>
   PyTorch &amp; Google Colab · Runs on CPU or GPU
 </p>
 
@@ -16,11 +16,24 @@
 
 ## Overview
 
-An atomic force microscope (AFM) images a sample by tracing its surface with a physical probe tip. Because the tip has a finite width, its sides touch elevated features before the apex reaches them, making molecules and sharp structures appear wider than they actually are. This distortion is known as **tip broadening** (or the **tip convolution artifact**).
+**ColabBTR** estimates the shape of an atomic force microscope (AFM) tip directly from your AFM images, then uses it to recover a sharper view of the sample surface. It does this with **masked blind tip reconstruction (masked BTR)**, the method introduced in our [preprint](https://www.biorxiv.org/content/10.64898/2026.12.18.775404v1).
 
-If the tip shape were known, we could reverse much of this broadening by **morphological erosion** to recover a sharper view of the sample surface. In practice, however, the exact geometry of each probe is unknown and can change during imaging. **Blind Tip Reconstruction (BTR)** addresses this by estimating the tip shape directly from the AFM image itself, and then eroding the image with the estimated tip.
+### Why the tip shape matters
 
-On real scans, conventional BTR easily overfits experimental noise unless regularization parameters are carefully tuned. **ColabBTR** implements **masked BTR**, which hides subsets of pixels and optimizes the tip to predict those hidden heights from surrounding pixels (watch the [video above](docs/media/masked-btr.mp4) for the visual intuition). Because a pixel's noise never enters its own prediction, the tip does not fit independent noise—making tip reconstruction **parameter-free**, with automatic step-size scaling and early stopping. You only choose a tip window size.
+An AFM traces the sample surface with a physical probe tip. Because the tip has a finite width, its sides touch elevated features before the apex reaches them, so molecules and sharp structures appear wider than they are. This is known as **tip broadening** (or the **tip convolution artifact**).
+
+If the tip shape is known, **morphological erosion** can reverse much of this broadening. In practice, the shape of each tip is unknown and can change during imaging. **Blind tip reconstruction (BTR)** estimates it from the images themselves. On noisy images, however, conventional BTR overfits the noise and produces an overly sharp tip unless a threshold or regularization weight is carefully chosen.
+
+### Masked BTR: tuning-free tip reconstruction
+
+Masked BTR removes that choice by hiding pixels and predicting them:
+
+1. **Mask** a small subset of pixels in the image.
+2. **Predict** their heights from the surrounding pixels, using the current tip estimate (erosion followed by dilation).
+3. **Update** the tip to reduce the prediction error at the masked pixels.
+4. **Repeat** with other pixels masked, and stop automatically when the error no longer improves.
+
+A masked pixel's own noise never enters its prediction, so copying the noise with an overly sharp tip does not help. This makes the method parameter-free: there is no threshold or regularization weight to tune, and the step size and stopping point are set automatically. You only choose the size of the tip window. The [video above](docs/media/masked-btr.mp4) shows the idea visually.
 
 ![AFM scans before and after masked BTR and erosion on knotted DNA and DNA origami triangles](docs/media/results.png)
 
@@ -64,7 +77,7 @@ with np.load("data/afm/knot.npz") as scan:
 # 2. Subtract RANSAC substrate plane tilt and per-line median offsets
 flat, substrate_masks, info = flatten_frames(raw)
 
-# 3. Estimate the tip (parameter-free) and erode each frame to recover the surface
+# 3. Estimate the tip with masked BTR (parameter-free) and erode each frame to recover the surface
 frames = torch.tensor(flat, dtype=torch.float32)  # use .to("cuda") or .to("mps") for GPU
 tip, loss_history = masked_pixel_btr(frames, tip_size=(13, 13))
 surfaces = torch.stack([ierosion(frame, tip) for frame in frames])
@@ -94,7 +107,7 @@ surfaces = torch.stack([ierosion(frame, tip) for frame in frames])
 
 | Notebook | Description |
 | --- | --- |
-| [**ColabBTR.ipynb**](ColabBTR.ipynb) | Parameter-free masked BTR and erosion on real AFM scans or your own `.npy` data. |
+| [**ColabBTR.ipynb**](ColabBTR.ipynb) | Tuning-free masked BTR and erosion on real AFM scans or your own `.npy` data. |
 | [DifferentiableBTR.ipynb](DifferentiableBTR.ipynb) | Earlier differentiable BTR workflow (2023) with denoising, cross-validation, and export. |
 | [dilation.ipynb](dilation.ipynb) | Simulate how an AFM tip images a protein structure from a PDB file. |
 | [simulation_on_stage.ipynb](simulation_on_stage.ipynb) | Molecular dynamics of molecules on an AFM stage with OpenMM. |
